@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>โลกของ OBD2: ระบบวินิจฉัยรถยนต์อัจฉริยะ</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Calming Blues -->
+    <!-- Application Structure Plan: The application is designed as a single-page, thematic scrolling experience to guide users from the foundational concepts of OBD2 to its technical details and real-world applications. The structure is as follows: 1. Hero section for introduction. 2. An interactive timeline for historical context, now visualized as a fishbone diagram with always-visible text and icons for enhanced readability and engagement. 3. A tabbed or card-based section for the technical deep-dive (Connector, Protocols, Codes) to break down complex information into digestible parts. 4. An interactive section on vehicle applications and finding the port, using clickable cards and diagrams for better user engagement. 5. A final section on the broader impact and benefits. This non-linear, thematic structure was chosen over a direct report-to-page mapping to enhance usability and learning, allowing users to explore topics based on interest rather than a rigid order. -->
+    <!-- Visualization & Content Choices: Report Info: Historical timeline (Table 1) -> Goal: Show evolution -> Viz: Custom HTML/CSS Fishbone Timeline with Icons and Always-Visible Text -> Interaction: Click on event nodes to reveal detailed text in a separate detail panel -> Justification: Provides a more distinct and easy-to-read chronological flow compared to a bar chart, aligning with "fishbone" request for clarity, icons enhance quick understanding, and always-visible text improves immediate information consumption. Report Info: Technical protocols (Table 2) -> Goal: Compare standards -> Viz: Styled cards (HTML/Tailwind) -> Interaction: Button to highlight the modern CAN standard -> Justification: Clear comparison and focuses on current relevance. Report Info: DTC structure -> Goal: Explain code format -> Viz: Simple interactive 'decoder' UI -> Interaction: User selects code prefix to see its meaning -> Justification: Active learning tool. Report Info: Vehicle applications -> Goal: Differentiate usage -> Viz: Interactive cards with icons -> Interaction: Click to expand and show details -> Justification: Organizes information cleanly and encourages exploration. All diagrams (e.g., connector port) are built with HTML/CSS. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Sarabun', sans-serif;
+            background-color: #EFF6FF; /* blue-50 */
+            color: #1F2937; /* gray-800 */
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 900px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 400px;
+            max-height: 50vh;
+        }
+        .nav-link {
+            transition: color 0.3s, border-bottom-color 0.3s;
+            border-bottom: 2px solid transparent;
+        }
+        .nav-link:hover, .nav-link.active {
+            color: #1D4ED8; /* blue-700 */
+            border-bottom-color: #1D4ED8; /* blue-700 */
+        }
+        .tab-button.active {
+            background-color: #1D4ED8; /* blue-700 */
+            color: #FFFFFF;
+        }
+        .tab-button {
+            transition: background-color 0.3s, color 0.3s;
+        }
+        .card-hover {
+            transition: transform 0.3s, box-shadow 0.3s;
+        }
+        .card-hover:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+
+        /* Fishbone Timeline Specific Styles */
+        .fishbone-timeline {
+            position: relative;
+            width: 90%;
+            max-width: 1000px;
+            margin: 50px auto;
+            height: 280px; /* Increased height for larger text */
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 20px;
+        }
+        .fishbone-spine {
+            position: absolute;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background-color: #93C5FD; /* blue-300 */
+            z-index: 1;
+        }
+        .fishbone-event {
+            position: relative;
+            width: 0; /* No width, just a point */
+            height: 0;
+            z-index: 2;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            flex-grow: 1; /* Distribute events evenly */
+        }
+        .fishbone-event-dot {
+            width: 16px;
+            height: 16px;
+            background-color: #1D4ED8; /* blue-700 */
+            border-radius: 50%;
+            border: 3px solid #BFDBFE; /* blue-200 */
+            transition: transform 0.2s ease-in-out, background-color 0.2s ease-in-out;
+            margin-top: -8px; /* Center on spine */
+        }
+        .fishbone-event-dot:hover {
+            transform: scale(1.2);
+            background-color: #2563EB; /* blue-600 */
+        }
+        .fishbone-event-line {
+            position: absolute;
+            width: 2px;
+            background-color: #60A5FA; /* blue-400 */
+            z-index: 0;
+        }
+        .fishbone-event-content {
+            position: absolute;
+            width: 200px; /* Increased width for content box */
+            text-align: center;
+            font-size: 1.125rem; /* text-lg */
+            font-weight: 500; /* font-medium */
+            color: #1F2937; /* gray-800 */
+            padding: 12px; /* Increased padding */
+            background-color: #DBEAFE; /* blue-100 */
+            border-radius: 8px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            /* Removed opacity: 0; and pointer-events: none; */
+            opacity: 1; /* Always visible */
+            pointer-events: auto; /* Always interactive */
+            display: flex; /* Enable flexbox for icon and text */
+            flex-direction: column; /* Stack icon and text vertically */
+            align-items: center; /* Center items horizontally */
+            gap: 4px; /* Space between icon and text */
+        }
+
+        .fishbone-event-content .icon {
+            font-size: 1.5rem; /* Icon size */
+            margin-bottom: 4px; /* Space between icon and text */
+        }
+
+        /* Positioning for alternating events */
+        .fishbone-event:nth-child(odd) .fishbone-event-line {
+            height: 80px;
+            bottom: 4px; /* From spine to content */
+            transform: translateY(100%);
+        }
+        .fishbone-event:nth-child(odd) .fishbone-event-content {
+            top: calc(100% + 10px); /* Position below the line */
+        }
+
+        .fishbone-event:nth-child(even) .fishbone-event-line {
+            height: 80px;
+            top: 4px; /* From spine to content */
+            transform: translateY(-100%);
+        }
+        .fishbone-event:nth-child(even) .fishbone-event-content {
+            bottom: calc(100% + 10px); /* Position above the line */
+        }
+
+        /* Responsive adjustments for fishbone timeline */
+        @media (max-width: 768px) {
+            .fishbone-timeline {
+                flex-direction: column;
+                height: auto;
+                padding: 50px 0;
+                width: 100%;
+            }
+            .fishbone-spine {
+                width: 4px;
+                height: 100%;
+                top: 0;
+                bottom: 0;
+                left: 50%;
+                transform: translateX(-50%);
+            }
+            .fishbone-event {
+                width: 100%;
+                flex-grow: 0;
+                margin-bottom: 40px; /* Spacing between vertical events */
+                flex-direction: row; /* Layout content horizontally for mobile */
+                justify-content: center;
+            }
+            .fishbone-event-dot {
+                margin: 0; /* Reset margin */
+                position: absolute;
+                left: 50%;
+                transform: translateX(-50%);
+            }
+            .fishbone-event-line {
+                width: 80px; /* Horizontal line for mobile */
+                height: 2px;
+                top: 50%;
+                transform: translateY(-50%);
+            }
+            .fishbone-event:nth-child(odd) .fishbone-event-line {
+                left: calc(50% + 8px); /* From dot to content */
+                transform: translateY(-50%);
+            }
+            .fishbone-event:nth-child(odd) .fishbone-event-content {
+                left: calc(50% + 98px); /* Position right of the line, adjusted for new width */
+                top: auto;
+                bottom: auto;
+                width: 160px; /* Smaller width for mobile */
+            }
+            .fishbone-event:nth-child(even) .fishbone-event-line {
+                right: calc(50% + 8px); /* From dot to content */
+                left: auto;
+                transform: translateY(-50%);
+            }
+            .fishbone-event:nth-child(even) .fishbone-event-content {
+                right: calc(50% + 98px); /* Position left of the line, adjusted for new width */
+                left: auto;
+                top: auto;
+                bottom: auto;
+                width: 160px; /* Smaller width for mobile */
+            }
+            .fishbone-event-content {
+                font-size: 1rem; /* Slightly smaller for mobile */
+                padding: 10px;
+            }
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <header class="bg-white/80 backdrop-blur-md sticky top-0 z-50 shadow-sm">
+        <nav class="container mx-auto px-6 py-3 flex justify-between items-center">
+            <div class="text-xl font-bold text-[#1D4ED8]">
+                OBD2 Explorer
+            </div>
+            <div class="hidden md:flex space-x-8">
+                <a href="#history" class="nav-link">ประวัติศาสตร์</a>
+                <a href="#tech" class="nav-link">หลักการทำงาน</a>
+                <a href="#application" class="nav-link">การใช้งาน</a>
+                <a href="#impact" class="nav-link">ประโยชน์</a>
+            </div>
+        </nav>
+    </header>
+
+    <main>
+        <section id="hero" class="container mx-auto px-6 py-16 md:py-24 text-center">
+            <h1 class="text-4xl md:text-6xl font-bold mb-4 text-[#1D4ED8]">โลกของ OBD2</h1>
+            <p class="text-lg md:text-xl max-w-3xl mx-auto text-gray-600">
+                ระบบวินิจฉัยอัจฉริยะที่ปฏิวัติวงการยานยนต์ ทำความเข้าใจว่ารถของคุณสื่อสารกับเราอย่างไร ตั้งแต่การควบคุมมลพิษไปจนถึงการบำรุงรักษาเชิงป้องกัน
+            </p>
+        </section>
+
+        <section id="history" class="py-16 bg-white">
+            <div class="container mx-auto px-6">
+                <h2 class="text-3xl font-bold text-center mb-2">จากหมอกควันสู่มาตรฐานโลก</h2>
+                <p class="text-center max-w-3xl mx-auto text-gray-600 mb-12">
+                    เรื่องราวของ OBD2 เริ่มต้นจากปัญหามลพิษในแคลิฟอร์เนีย นำไปสู่การพัฒนากฎระเบียบและมาตรฐานทางเทคโนโลยีที่ถูกนำไปใช้ทั่วโลก ไทม์ไลน์นี้จะแสดงให้เห็นถึงวิวัฒนาการที่สำคัญซึ่งขับเคลื่อนโดยความต้องการอากาศที่สะอาดขึ้นและความก้าวหน้าทางเทคโนโลยี
+                </p>
+                <div class="fishbone-timeline">
+                    <div class="fishbone-spine"></div>
+                    <!-- Events will be dynamically inserted here by JavaScript -->
+                </div>
+                <div id="timeline-details" class="mt-8 p-6 bg-blue-50 rounded-lg max-w-3xl mx-auto text-center min-h-[100px]">
+                    <p class="text-gray-700">คลิกที่เหตุการณ์บนไทม์ไลน์เพื่อดูรายละเอียดเพิ่มเติม</p>
+                </div>
+            </div>
+        </section>
+
+        <section id="tech" class="py-16">
+            <div class="container mx-auto px-6">
+                <h2 class="text-3xl font-bold text-center mb-12">หลักการทำงานของ OBD2</h2>
+                <div class="max-w-5xl mx-auto">
+                    <div class="mb-8 flex justify-center space-x-2 md:space-x-4 bg-blue-200 rounded-full p-1">
+                        <button class="tab-button w-full md:w-auto px-4 py-2 rounded-full text-sm md:text-base font-medium active" data-tab="connector">พอร์ตเชื่อมต่อ (DLC)</button>
+                        <button class="tab-button w-full md:w-auto px-4 py-2 rounded-full text-sm md:text-base font-medium" data-tab="protocols">โปรโตคอลสื่อสาร</button>
+                        <button class="tab-button w-full md:w-auto px-4 py-2 rounded-full text-sm md:text-base font-medium" data-tab="codes">รหัสวินิจฉัย</button>
+                    </div>
+
+                    <div id="connector-content" class="tab-content">
+                        <h3 class="text-2xl font-semibold text-center mb-4">พอร์ตเชื่อมต่อมาตรฐาน (DLC)</h3>
+                        <p class="text-center max-w-2xl mx-auto text-gray-600 mb-8">
+                            หัวใจของการเข้าถึงข้อมูลคือพอร์ต Diagnostic Link Connector (DLC) แบบ 16 พิน (SAE J1962) ที่เป็นมาตรฐานสากล ทำให้เครื่องมือวินิจฉัยชิ้นเดียวสามารถเชื่อมต่อกับรถยนต์ได้แทบทุกคัน โดยปกติจะติดตั้งอยู่ในตำแหน่งที่เข้าถึงง่ายบริเวณที่นั่งคนขับ
+                        </p>
+                        <div class="flex flex-col md:flex-row items-center justify-center gap-8">
+                            <div class="grid grid-cols-2 gap-2 p-4 bg-white rounded-lg shadow-md border border-gray-200 w-64">
+                                <div class="font-mono text-xs p-2 text-center bg-gray-100 rounded">1</div>
+                                <div class="font-mono text-xs p-2 text-center bg-gray-100 rounded">9</div>
+                                <div class="font-mono text-xs p-2 text-center bg-blue-100 rounded" title="J1850 Bus+">2</div>
+                                <div class="font-mono text-xs p-2 text-center bg-blue-100 rounded" title="J1850 Bus-">10</div>
+                                <div class="font-mono text-xs p-2 text-center bg-gray-100 rounded">3</div>
+                                <div class="font-mono text-xs p-2 text-center bg-gray-100 rounded">11</div>
+                                <div class="font-mono text-xs p-2 text-center bg-gray-500 text-white rounded" title="Chassis Ground">4</div>
+                                <div class="font-mono text-xs p-2 text-center bg-emerald-100 rounded" title="CAN Low">12</div>
+                                <div class="font-mono text-xs p-2 text-center bg-gray-500 text-white rounded" title="Signal Ground">5</div>
+                                <div class="font-mono text-xs p-2 text-center bg-gray-100 rounded">13</div>
+                                <div class="font-mono text-xs p-2 text-center bg-emerald-100 rounded" title="CAN High">6</div>
+                                <div class="font-mono text-xs p-2 text-center bg-emerald-100 rounded" title="CAN Low">14</div>
+                                <div class="font-mono text-xs p-2 text-center bg-yellow-100 rounded" title="K-Line">7</div>
+                                <div class="font-mono text-xs p-2 text-center bg-yellow-100 rounded" title="L-Line">15</div>
+                                <div class="font-mono text-xs p-2 text-center bg-gray-100 rounded">8</div>
+                                <div class="font-mono text-xs p-2 text-center bg-red-500 text-white rounded" title="Battery Voltage">16</div>
+                            </div>
+                            <div class="text-left max-w-md">
+                                <h4 class="font-bold mb-2">ตำแหน่งที่พบบ่อย:</h4>
+                                <ul class="list-disc list-inside text-gray-600 space-y-1">
+                                    <li>ใต้แผงหน้าปัดฝั่งคนขับ</li>
+                                    <li>ใกล้คอพวงมาลัย</li>
+                                    <li>หลังที่เขี่ยบุหรี่ หรือในคอนโซลกลาง</li>
+                                    <li>ต้องสามารถเข้าถึงได้โดยไม่ต้องใช้เครื่องมือ</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="protocols-content" class="tab-content hidden">
+                         <h3 class="text-2xl font-semibold text-center mb-4">5 โปรโตคอลการสื่อสารหลัก</h3>
+                         <p class="text-center max-w-3xl mx-auto text-gray-600 mb-8">
+                            แม้พอร์ตจะเหมือนกัน แต่ในยุคแรก OBD2 รองรับ "ภาษา" หรือโปรโตคอลสื่อสารถึง 5 แบบ ก่อนที่โปรโตคอล CAN จะกลายเป็นมาตรฐานสากลสำหรับรถยนต์ทุกคันที่ผลิตตั้งแต่ปี 2008 เป็นต้นไป เนื่องจากความเร็วและความน่าเชื่อถือที่สูงกว่า
+                        </p>
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                            <div class="card-hover p-6 bg-white rounded-lg shadow-md border border-gray-200">
+                                <h4 class="font-bold text-lg mb-2">SAE J1850 PWM</h4>
+                                <p class="text-sm text-gray-600">ใช้ในรถ Ford เป็นหลัก ทำงานที่ 41.6 kbps</p>
+                            </div>
+                            <div class="card-hover p-6 bg-white rounded-lg shadow-md border border-gray-200">
+                                <h4 class="font-bold text-lg mb-2">SAE J1850 VPW</h4>
+                                <p class="text-sm text-gray-600">ใช้ในรถ GM เป็นหลัก ทำงานที่ 10.4 kbps</p>
+                            </div>
+                            <div class="card-hover p-6 bg-white rounded-lg shadow-md border border-gray-200">
+                                <h4 class="font-bold text-lg mb-2">ISO 9141-2</h4>
+                                <p class="text-sm text-gray-600">ใช้ในรถยุโรป, เอเชีย และ Chrysler</p>
+                            </div>
+                            <div class="card-hover p-6 bg-white rounded-lg shadow-md border border-gray-200">
+                                <h4 class="font-bold text-lg mb-2">ISO 14230 KWP2000</h4>
+                                <p class="text-sm text-gray-600">คล้าย ISO 9141-2 แต่ใหม่กว่าเล็กน้อย</p>
+                            </div>
+                            <div class="card-hover p-6 bg-emerald-50 rounded-lg shadow-lg border-2 border-emerald-400 col-span-1 md:col-span-2 lg:col-span-1">
+                                <h4 class="font-bold text-lg mb-2 text-emerald-800">ISO 15765 CAN</h4>
+                                <p class="text-sm text-emerald-700">มาตรฐานปัจจุบัน! บังคับใช้ในสหรัฐฯ ตั้งแต่ปี 2008 เร็ว (สูงสุด 1 Mbps) และเสถียรที่สุด</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="codes-content" class="tab-content hidden">
+                        <h3 class="text-2xl font-semibold text-center mb-4">ถอดรหัสรถยนต์: DTCs & PIDs</h3>
+                        <p class="text-center max-w-3xl mx-auto text-gray-600 mb-8">
+                            OBD2 ใช้ระบบรหัสที่เป็นมาตรฐานสากลในการสื่อสารปัญหา (DTCs) และข้อมูลการทำงานแบบเรียลไทม์ (PIDs) ทำให้ช่างเทคนิคสามารถวินิจฉัยปัญหาได้อย่างแม่นยำไม่ว่าจะเป็ยรถยี่ห้อใดก็ตาม
+                        </p>
+                        <div class="grid md:grid-cols-2 gap-8">
+                            <div class="p-6 bg-white rounded-lg shadow-md border border-gray-200">
+                                <h4 class="font-bold text-lg mb-3">โครงสร้างรหัสปัญหา (DTC)</h4>
+                                <div id="dtc-decoder" class="space-y-4">
+                                    <div>
+                                        <label class="font-semibold">อักษรตัวแรก:</label>
+                                        <div class="flex space-x-2 mt-1">
+                                            <button data-code="P" class="dtc-btn flex-1 p-2 bg-gray-200 rounded-md">P</button>
+                                            <button data-code="B" class="dtc-btn flex-1 p-2 bg-gray-200 rounded-md">B</button>
+                                            <button data-code="C" class="dtc-btn flex-1 p-2 bg-gray-200 rounded-md">C</button>
+                                            <button data-code="U" class="dtc-btn flex-1 p-2 bg-gray-200 rounded-md">U</button>
+                                        </div>
+                                    </div>
+                                    <div id="dtc-explanation" class="p-4 bg-blue-100 rounded-md min-h-[50px] text-blue-800">
+                                        เลือกรหัสเพื่อดูความหมาย
+                                    </div>
+                                </div>
+                            </div>
+                             <div class="p-6 bg-white rounded-lg shadow-md border border-gray-200">
+                                <h4 class="font-bold text-lg mb-3">โหมดข้อมูล (PIDs)</h4>
+                                <ul class="list-disc list-inside text-gray-600 space-y-1 text-sm">
+                                    <li><span class="font-semibold">Mode 01:</span> ข้อมูลเซ็นเซอร์แบบเรียลไทม์ (RPM, ความเร็ว)</li>
+                                    <li><span class="font-semibold">Mode 02:</span> ข้อมูล Freeze Frame (สภาวะตอนเกิดปัญหา)</li>
+                                    <li><span class="font-semibold">Mode 03:</span> แสดงรหัสปัญหาที่บันทึกไว้ (DTCs)</li>
+                                    <li><span class="font-semibold">Mode 04:</span> ลบรหัสปัญหาและข้อมูล</li>
+                                    <li><span class="font-semibold">Mode 09:</span> ข้อมูลตัวรถ (VIN)</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="application" class="py-16 bg-white">
+            <div class="container mx-auto px-6">
+                <h2 class="text-3xl font-bold text-center mb-2">OBD2 ในรถยนต์ประเภทต่างๆ</h2>
+                <p class="text-center max-w-3xl mx-auto text-gray-600 mb-12">
+                    มาตรฐาน OBD2 ถูกนำไปปรับใช้กับยานพาหนะหลากหลายประเภท แม้ว่าจะมีจุดประสงค์หลักเพื่อควบคุมมลพิษในรถยนต์สันดาป แต่หลักการเข้าถึงข้อมูลก็ถูกนำไปประยุกต์ใช้ในรูปแบบที่แตกต่างกันออกไป
+                </p>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
+                    <div class="card-hover p-6 bg-white rounded-lg shadow-md border border-gray-200 text-center">
+                        <div class="text-4xl mb-4">🚗</div>
+                        <h3 class="text-xl font-bold mb-2">รถยนต์ส่วนบุคคล</h3>
+                        <p class="text-gray-600">บังคับใช้เต็มรูปแบบตั้งแต่ปี 1996 (เบนซิน) และ 2004 (ดีเซล) ในสหรัฐฯ เป็นกลุ่มหลักที่ใช้ระบบนี้เพื่อการวินิจฉัยและทดสอบมลพิษ</p>
+                    </div>
+                    <div class="card-hover p-6 bg-white rounded-lg shadow-md border border-gray-200 text-center">
+                        <div class="text-4xl mb-4">🚚</div>
+                        <h3 class="text-xl font-bold mb-2">รถบรรทุก</h3>
+                        <p class="text-gray-600">บังคับใช้ภายหลัง (2005-2010) อาจใช้พอร์ต 9-pin แทน 16-pin แต่หลักการทำงานคล้ายกัน ใช้ในการจัดการยานพาหนะ (Fleet Management)</p>
+                    </div>
+                    <div class="card-hover p-6 bg-white rounded-lg shadow-md border border-gray-200 text-center">
+                        <div class="text-4xl mb-4">🔋</div>
+                        <h3 class="text-xl font-bold mb-2">รถยนต์ไฮบริด (HEV)</h3>
+                        <p class="text-gray-600">รองรับ OBD2 มาตรฐานสำหรับเครื่องยนต์ แต่เครื่องสแกนขั้นสูงสามารถเข้าถึงข้อมูลเฉพาะของระบบไฮบริดได้ เช่น สุขภาพแบตเตอรี่</p>
+                    </div>
+                    <div class="card-hover p-6 bg-white rounded-lg shadow-md border border-gray-200 text-center">
+                        <div class="text-4xl mb-4">⚡️</div>
+                        <h3 class="text-xl font-bold mb-2">รถยนต์ไฟฟ้า (EV)</h3>
+                        <p class="text-gray-600">ไม่จำเป็นต้องมี OBD2 ตามกฎหมายเพราะไม่มีการปล่อยมลพิษ แต่ผู้ผลิตบางรายใช้พอร์ตนี้สำหรับการวินิจฉัยระบบไฟฟ้าและแบตเตอรี่โดยเฉพาะ</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="impact" class="py-16">
+            <div class="container mx-auto px-6">
+                <h2 class="text-3xl font-bold text-center mb-12">ประโยชน์ที่มากกว่าการซ่อมรถ</h2>
+                <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-8 max-w-6xl mx-auto">
+                    <div class="text-center p-4">
+                        <div class="text-4xl mb-4">🌍</div>
+                        <h3 class="font-bold text-lg">รักษาสิ่งแวดล้อม</h3>
+                        <p class="text-gray-600 text-sm">หัวใจหลักของ OBD2 คือการตรวจสอบและควบคุมมลพิษ ช่วยให้มั่นใจว่ารถยนต์ปล่อยไอเสียในระดับมาตรฐาน</p>
+                    </div>
+                    <div class="text-center p-4">
+                        <div class="text-4xl mb-4">🔧</div>
+                        <h3 class="font-bold text-lg">วินิจฉัยแม่นยำ</h3>
+                        <p class="text-gray-600 text-sm">ช่วยให้ช่างและเจ้าของรถระบุปัญหาได้รวดเร็วและแม่นยำ ลดเวลาและค่าใช้จ่ายในการซ่อมแซม</p>
+                    </div>
+                    <div class="text-center p-4">
+                        <div class="text-4xl mb-4">🛡️</div>
+                        <h3 class="font-bold text-lg">ประกันภัย Telematics</h3>
+                        <p class="text-gray-600 text-sm">บริษัทประกันใช้ข้อมูล OBD2 เพื่อมอบส่วนลดเบี้ยประกันตามพฤติกรรมการขับขี่ที่ปลอดภัย</p>
+                    </div>
+                    <div class="text-center p-4">
+                        <div class="text-4xl mb-4">📈</div>
+                        <h3 class="font-bold text-lg">จัดการยานพาหนะ</h3>
+                        <p class="text-gray-600 text-sm">ธุรกิจขนส่งใช้ข้อมูลเพื่อติดตามสุขภาพรถ ลดการใช้เชื้อเพลิง และวางแผนการบำรุงรักษาเชิงป้องกัน</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="bg-white border-t border-gray-200">
+        <div class="container mx-auto px-6 py-8 text-center text-gray-500">
+            <p>สร้างสรรค์โดย AI เพื่อการเรียนรู้และสำรวจเทคโนโลยียานยนต์</p>
+            <p class="text-sm mt-2">ข้อมูลอ้างอิงจากรายงานสรุปเกี่ยวกับ OBD2</p>
+        </div>
+    </footer>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const timelineDetails = [
+        { year: '1966-1970', title: 'จุดเริ่มต้นในแคลิฟอร์เนีย', text: 'แคลิฟอร์เนียเริ่มกำหนดมาตรฐานการปล่อยไอเสียเป็นครั้งแรก และก่อตั้ง California Air Resources Board (CARB) เพื่อต่อสู้กับปัญหามลพิษทางอากาศอย่างจริงจัง', icon: '💨' },
+        { year: '1988', title: 'กำเนิด OBD I', text: 'CARB พัฒนาระบบ On-Board Diagnostics (OBD I) รุ่นแรก ซึ่งสามารถแจ้งเตือนผู้ขับขี่ผ่านไฟเตือน แต่ยังขาดมาตรฐานและรายละเอียดในการวินิจฉัย', icon: '💡' },
+        { year: '1990-1994', title: 'กฎหมายระดับชาติและ OBD II', text: 'รัฐบาลกลางสหรัฐฯ ออกกฎหมาย Clean Air Act และ EPA ได้พัฒนากฎระเบียบ OBD II ตามมา โดยเริ่มบังคับใช้กับรถบางรุ่นในปี 1994', icon: '⚖️' },
+        { year: '1996', title: 'การบังคับใช้เต็มรูปแบบ', text: 'รถยนต์นั่งส่วนบุคคลและรถบรรทุกขนาดเล็กที่ใช้เครื่องยนต์เบนซินทุกคันที่จำหน่ายในสหรัฐอเมริกา ต้องติดตั้งระบบ OBD2 เป็นมาตรฐาน', icon: '✅' },
+        { year: '1997-2004', title: 'การขยายตัวสู่สากล', text: 'มาตรฐาน OBD2 (หรือ EOBD ในยุโรป) ถูกนำไปใช้ในภูมิภาคต่างๆ ทั่วโลก รวมถึงรถยนต์ดีเซลในสหรัฐฯ (2004) และยุโรป (2004)', icon: '🌐' },
+        { year: '2005-2008', title: 'มาตรฐานโปรโตคอล CAN', text: 'OBD2 ถูกขยายไปสู่รถยนต์ขนาดกลาง (2005) และที่สำคัญคือโปรโตคอล CAN (ISO 15765) กลายเป็นมาตรฐานบังคับสำหรับรถทุกคันในสหรัฐฯ ตั้งแต่ปี 2008', icon: '⚡' },
+        { year: '2010', title: 'ครอบคลุมยานยนต์ขนาดใหญ่', text: 'ข้อบังคับ OBD2 ขยายครอบคลุมไปถึงยานยนต์ขนาดใหญ่ ทำให้ระบบนี้กลายเป็นมาตรฐานสำหรับยานพาหนะบนท้องถนนส่วนใหญ่', icon: '🚚' }
+    ];
+
+    const fishboneTimelineContainer = document.querySelector('.fishbone-timeline');
+    const timelineDetailsContainer = document.getElementById('timeline-details');
+
+    timelineDetails.forEach((eventData, index) => {
+        const eventElement = document.createElement('div');
+        eventElement.classList.add('fishbone-event');
+        eventElement.dataset.index = index;
+
+        const eventDot = document.createElement('div');
+        eventDot.classList.add('fishbone-event-dot');
+
+        const eventLine = document.createElement('div');
+        eventLine.classList.add('fishbone-event-line');
+
+        const eventContent = document.createElement('div');
+        eventContent.classList.add('fishbone-event-content');
+        eventContent.innerHTML = `<span class="icon">${eventData.icon}</span><span>${eventData.year}</span>${eventData.title}`;
+
+        eventElement.appendChild(eventDot);
+        eventElement.appendChild(eventLine);
+        eventElement.appendChild(eventContent);
+        fishboneTimelineContainer.appendChild(eventElement);
+
+        eventElement.addEventListener('click', () => {
+            // Update the main details box
+            timelineDetailsContainer.innerHTML = `<h4 class="font-bold text-lg mb-2 text-[#1D4ED8]">${eventData.title}</h4><p class="text-gray-700">${eventData.text}</p>`;
+        });
+    });
+
+    // Tab functionality (existing code)
+    const tabs = document.querySelectorAll('.tab-button');
+    const tabContents = document.querySelectorAll('.tab-content');
+
+    tabs.forEach(tab => {
+        tab.addEventListener('click', () => {
+            tabs.forEach(item => item.classList.remove('active'));
+            tab.classList.add('active');
+
+            const target = tab.getAttribute('data-tab');
+            tabContents.forEach(content => {
+                if (content.id === `${target}-content`) {
+                    content.classList.remove('hidden');
+                } else {
+                    content.classList.add('hidden');
+                }
+            });
+        });
+    });
+    
+    // DTC decoder functionality (existing code)
+    const dtcButtons = document.querySelectorAll('.dtc-btn');
+    const dtcExplanation = document.getElementById('dtc-explanation');
+    const dtcExplanations = {
+        P: '<strong>P (Powertrain):</strong> เกี่ยวข้องกับระบบส่งกำลัง เช่น เครื่องยนต์, เกียร์, และระบบจุดระเบิด',
+        B: '<strong>B (Body):</strong> เกี่ยวข้องกับระบบตัวถัง เช่น ถุงลมนิรภัย, ระบบปรับอากาศ, และระบบไฟฟ้าในห้องโดยสาร',
+        C: '<strong>C (Chassis):</strong> เกี่ยวข้องกับระบบช่วงล่าง เช่น ระบบเบรก ABS, ระบบกันสะเทือน',
+        U: '<strong>U (Network):</strong> เกี่ยวข้องกับระบบเครือข่ายการสื่อสารระหว่างกล่องควบคุมต่างๆ ภายในรถยนต์'
+    };
+
+    dtcButtons.forEach(button => {
+        button.addEventListener('click', () => {
+            dtcButtons.forEach(btn => btn.classList.replace('bg-blue-500', 'bg-gray-200'));
+            button.classList.replace('bg-gray-200', 'bg-blue-500');
+            button.classList.add('text-white');
+            const code = button.getAttribute('data-code');
+            dtcExplanation.innerHTML = dtcExplanations[code];
+        });
+    });
+
+    // Navigation active state (existing code)
+    const navLinks = document.querySelectorAll('.nav-link');
+    const sections = document.querySelectorAll('main section');
+
+    window.addEventListener('scroll', () => {
+        let current = '';
+        sections.forEach(section => {
+            const sectionTop = section.offsetTop;
+            if (pageYOffset >= sectionTop - 60) {
+                current = section.getAttribute('id');
+            }
+        });
+
+        navLinks.forEach(link => {
+            link.classList.remove('active');
+            if (link.getAttribute('href').includes(current)) {
+                link.classList.add('active');
+            }
+        });
+    });
+});
+</script>
+
+</body>
+</html>
